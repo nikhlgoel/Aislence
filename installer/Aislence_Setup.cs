@@ -269,6 +269,34 @@ namespace AislenceSetup
                 }
             }
 
+            bool isWin11 = Environment.OSVersion.Version.Major >= 10 && Environment.OSVersion.Version.Build >= 22000;
+            string dbgConfig = Path.Combine(InstallDir, @"DWMBlurGlass\data\config.ini");
+            if (File.Exists(dbgConfig))
+            {
+                try
+                {
+                    string cfg = File.ReadAllText(dbgConfig);
+                    if (!isWin11)
+                    {
+                        // On Windows 10, DWMAPI SystemBackdrop doesn't exist, we must use hooking (Method 1).
+                        // Also, applyglobal must be true since ExplorerBlurMica won't work on Win10 DirectUI Explorer natively.
+                        cfg = cfg.Replace("blurMethod=2", "blurMethod=1");
+                        cfg = cfg.Replace("applyglobal=false", "applyglobal=true");
+                        cfg = cfg.Replace("overrideDwmapi=false", "overrideDwmapi=true");
+                    }
+                    else
+                    {
+                        // Windows 11 uses native SystemBackdrop and ExplorerBlurMica handles Explorer XAML directly.
+                        cfg = cfg.Replace("blurMethod=0", "blurMethod=2");
+                        cfg = cfg.Replace("blurMethod=1", "blurMethod=2");
+                        cfg = cfg.Replace("applyglobal=true", "applyglobal=false");
+                        cfg = cfg.Replace("overrideDwmapi=true", "overrideDwmapi=false");
+                    }
+                    File.WriteAllText(dbgConfig, cfg);
+                }
+                catch { }
+            }
+
             log("3/9 Configuring system permissions...", 40);
             try
             {
@@ -312,26 +340,29 @@ namespace AislenceSetup
             catch { }
             try
             {
-                string ebmDll = Path.Combine(InstallDir, @"ExplorerBlurMica\ExplorerBlurMica.dll");
-
-                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + Clsid))
+                if (isWin11)
                 {
-                    k.SetValue("", "ExplorerBlurMica");
-                }
-                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + Clsid + @"\InprocServer32"))
-                {
-                    k.SetValue("", ebmDll);
-                    k.SetValue("ThreadingModel", "Apartment");
-                }
-                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Drive\shellex\FolderExtensions\" + Clsid))
-                {
-                    k.SetValue("DriveMask", 0xFF, RegistryValueKind.DWord);
+                    string ebmDll = Path.Combine(InstallDir, @"ExplorerBlurMica\ExplorerBlurMica.dll");
+
+                    using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + Clsid))
+                    {
+                        k.SetValue("", "ExplorerBlurMica");
+                    }
+                    using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + Clsid + @"\InprocServer32"))
+                    {
+                        k.SetValue("", ebmDll);
+                        k.SetValue("ThreadingModel", "Apartment");
+                    }
+                    using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Drive\shellex\FolderExtensions\" + Clsid))
+                    {
+                        k.SetValue("DriveMask", 0xFF, RegistryValueKind.DWord);
+                    }
+
+                    try { Registry.CurrentUser.DeleteSubKey(@"Software\Classes\Directory\shellex\FolderExtensions\" + Clsid); } catch { }
+                    try { Registry.CurrentUser.DeleteSubKey(@"Software\Classes\Folder\shellex\FolderExtensions\" + Clsid); } catch { }
                 }
 
-                try { Registry.CurrentUser.DeleteSubKey(@"Software\Classes\Directory\shellex\FolderExtensions\" + Clsid); } catch { }
-                try { Registry.CurrentUser.DeleteSubKey(@"Software\Classes\Folder\shellex\FolderExtensions\" + Clsid); } catch { }
-
-                // DO NOT FORCE LaunchTo = 1! Remove it so Windows 11 uses default Home/Quick Access, fixing Start/Search click!
+                // Apply LaunchTo fix regardless of OS if applicable
                 try
                 {
                     using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", true))
