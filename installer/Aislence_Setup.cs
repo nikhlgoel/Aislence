@@ -303,7 +303,7 @@ namespace AislenceSetup
                                 if (oe != null && k.GetValue("MacEdgesEnabled") == null) k.SetValue("MacEdgesEnabled", oe, RegistryValueKind.DWord);
                             }
                         }
-                        if (k.GetValue("MacButtonsEnabled") == null) k.SetValue("MacButtonsEnabled", 1, RegistryValueKind.DWord);
+                        if (k.GetValue("MacButtonsEnabled") == null) k.SetValue("MacButtonsEnabled", 0, RegistryValueKind.DWord);
                         if (k.GetValue("MacButtonsPosition") == null) k.SetValue("MacButtonsPosition", 0, RegistryValueKind.DWord);
                         if (k.GetValue("MacEdgesEnabled") == null) k.SetValue("MacEdgesEnabled", 1, RegistryValueKind.DWord);
                     }

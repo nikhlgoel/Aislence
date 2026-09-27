@@ -172,8 +172,10 @@ namespace Aislence
                     string[] iconCandidates = new string[] {
                         Path.Combine(AppDir, "assets", "aislence.ico"),
                         Path.Combine(AppDir, "aislence.ico"),
-                        Path.Combine(AppDir, "cyber_app_icon.ico"),
-                        Path.Combine(AppDir, "scratch", "cyber_app_icon.ico")
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "aislence.ico"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "aislence.ico"),
+                        @"C:\Aislence\aislence.ico",
+                        @"C:\AeroMicaGlass\aislence.ico"
                     };
                     foreach (string icoPath in iconCandidates)
                     {
@@ -201,12 +203,21 @@ namespace Aislence
                 {
                     int w = SystemInformation.SmallIconSize.Width;
                     int h = SystemInformation.SmallIconSize.Height;
-                    string icoPath = Path.Combine(AppDir, "cyber_app_icon.ico");
-                    if (!File.Exists(icoPath)) icoPath = Path.Combine(AppDir, "scratch", "cyber_app_icon.ico");
-                    if (File.Exists(icoPath))
+                    string[] smallCandidates = new string[] {
+                        Path.Combine(AppDir, "assets", "aislence.ico"),
+                        Path.Combine(AppDir, "aislence.ico"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "aislence.ico"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "aislence.ico"),
+                        @"C:\Aislence\aislence.ico",
+                        @"C:\AeroMicaGlass\aislence.ico"
+                    };
+                    foreach (string icoPath in smallCandidates)
                     {
-                        _cachedSmallIcon = new Icon(icoPath, w, h);
-                        return _cachedSmallIcon;
+                        if (File.Exists(icoPath))
+                        {
+                            _cachedSmallIcon = new Icon(icoPath, w, h);
+                            return _cachedSmallIcon;
+                        }
                     }
                     _cachedSmallIcon = new Icon(GetAppIcon(), w, h);
                 }
@@ -218,8 +229,46 @@ namespace Aislence
             return _cachedSmallIcon;
         }
 
+        public static void ClearNotifyIconSettingsCache()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", true))
+                {
+                    if (k != null)
+                    {
+                        System.Collections.Generic.List<string> toDel = new System.Collections.Generic.List<string>();
+                        foreach (string sub in k.GetSubKeyNames())
+                        {
+                            using (RegistryKey subk = k.OpenSubKey(sub))
+                            {
+                                if (subk != null)
+                                {
+                                    object v = subk.GetValue("ExecutablePath");
+                                    if (v != null)
+                                    {
+                                        string pathStr = v.ToString().ToLowerInvariant();
+                                        if (pathStr.Contains("aislence") || pathStr.Contains("aeromicaglass"))
+                                        {
+                                            toDel.Add(sub);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        foreach (string sub in toDel)
+                        {
+                            try { k.DeleteSubKeyTree(sub); } catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
         public static void SetupTray()
         {
+            ClearNotifyIconSettingsCache();
             TrayMenu = new ContextMenuStrip();
             TrayMenu.ShowImageMargin = true;
             TrayMenu.ShowCheckMargin = true;
@@ -249,7 +298,7 @@ namespace Aislence
         {
             TrayMenu.Items.Clear();
 
-            ToolStripMenuItem titleItem = new ToolStripMenuItem("AeroMicaGlass  \u25CF  Active");
+            ToolStripMenuItem titleItem = new ToolStripMenuItem("Aislence  \u25CF  Active");
             titleItem.Font = new Font("Segoe UI Semibold", 10f);
             titleItem.ForeColor = Color.FromArgb(56, 225, 255);
             titleItem.BackColor = Color.FromArgb(20, 24, 34);
@@ -1979,7 +2028,7 @@ a={9}
             };
             btnFixThumbs.Click += (s, e) => {
                 Program.FixBlackFolderThumbnails();
-                MessageBox.Show("Folder thumbnails refreshed successfully!", "AeroMicaGlass", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Folder thumbnails refreshed successfully!", "Aislence", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             this.Controls.Add(btnFixThumbs);
 
@@ -2038,7 +2087,7 @@ a={9}
 
                 // Automatically restart Explorer cleanly so changes take effect immediately!
                 Program.RestartExplorer();
-                MessageBox.Show("Settings applied successfully!\nFile Explorer has been refreshed with your new material & diffusion.", "AeroMicaGlass", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Settings applied successfully!\nFile Explorer has been refreshed with your new material & diffusion.", "Aislence", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             this.Controls.Add(btnApply);
         }
@@ -2098,12 +2147,30 @@ a={9}
         private static IntPtr _locHook = IntPtr.Zero;
         private static WinEventDelegate _locDelegate;
 
-        private static bool _enabled = true;
+        private static bool _enabled = false; // Optional macOS traffic light buttons (OFF by default)
         private static int _position = 0; // 0 = Top-Right (Standard), 1 = Top-Left (macOS)
         private static bool _edgesEnabled = true;
         private static System.Windows.Forms.Timer _pollTimer;
         private static readonly System.Collections.Generic.Dictionary<IntPtr, MacOverlayForm> _activeOverlays = 
             new System.Collections.Generic.Dictionary<IntPtr, MacOverlayForm>();
+
+        public static void EnsureHooksInstalled()
+        {
+            try
+            {
+                if (_fgHook == IntPtr.Zero)
+                {
+                    _fgDelegate = new WinEventDelegate(OnForegroundChanged);
+                    _fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _fgDelegate, 0, 0, WINEVENT_OUTOFCONTEXT);
+                }
+                if (_locHook == IntPtr.Zero)
+                {
+                    _locDelegate = new WinEventDelegate(OnLocationChanged);
+                    _locHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _locDelegate, 0, 0, WINEVENT_OUTOFCONTEXT);
+                }
+            }
+            catch { }
+        }
 
         public static bool Enabled
         {
@@ -2113,8 +2180,15 @@ a={9}
                 {
                     _enabled = value;
                     SaveSettings();
-                    if (!_enabled) CloseAllOverlays();
-                    else ScanAndAttach();
+                    if (!_enabled)
+                    {
+                        CloseAllOverlays();
+                    }
+                    else
+                    {
+                        EnsureHooksInstalled();
+                        ScanAndAttach();
+                    }
                 }
             }
         }
@@ -2152,16 +2226,10 @@ a={9}
         {
             LoadSettings();
 
-            // SetWinEventHook for INSTANT foreground focus changes & INSTANT location tracking
-            try
+            if (_enabled)
             {
-                _fgDelegate = new WinEventDelegate(OnForegroundChanged);
-                _fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _fgDelegate, 0, 0, WINEVENT_OUTOFCONTEXT);
-
-                _locDelegate = new WinEventDelegate(OnLocationChanged);
-                _locHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _locDelegate, 0, 0, WINEVENT_OUTOFCONTEXT);
+                EnsureHooksInstalled();
             }
-            catch { }
 
             _pollTimer = new System.Windows.Forms.Timer();
             _pollTimer.Interval = 250;
