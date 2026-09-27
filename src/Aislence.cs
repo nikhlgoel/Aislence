@@ -12,9 +12,9 @@ namespace Aislence
 {
     public static class Program
     {
-        [DllImport("user32.dll")]
+        [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         public static extern IntPtr OpenDesktop(string lpszDesktop, uint dwFlags, bool fInherit, uint dwDesiredAccess);
-        [DllImport("user32.dll")]
+        [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetThreadDesktop(IntPtr hDesktop);
 
         public static void EnsureDefaultDesktop()
@@ -2099,7 +2099,7 @@ a={9}
         private static WinEventDelegate _locDelegate;
 
         private static bool _enabled = true;
-        private static int _position = 1; // 0 = Top-Right (Standard), 1 = Top-Left (macOS)
+        private static int _position = 0; // 0 = Top-Right (Standard), 1 = Top-Left (macOS)
         private static bool _edgesEnabled = true;
         private static System.Windows.Forms.Timer _pollTimer;
         private static readonly System.Collections.Generic.Dictionary<IntPtr, MacOverlayForm> _activeOverlays = 
@@ -2195,19 +2195,13 @@ a={9}
         {
             try
             {
-                // Instant notification: If focus moved to any other window, hide immediately!
+                // When focus switches between windows, update macOS caption buttons
+                // so active window gets vibrant traffic lights and inactive window gets subtle macOS dots.
                 foreach (var kvp in _activeOverlays)
                 {
                     if (kvp.Value != null && !kvp.Value.IsDisposed)
                     {
-                        if (hWnd != kvp.Key && hWnd != kvp.Value.Handle)
-                        {
-                            kvp.Value.Hide();
-                        }
-                        else
-                        {
-                            kvp.Value.SyncPosition();
-                        }
+                        kvp.Value.Invalidate();
                     }
                 }
             }
@@ -2218,7 +2212,7 @@ a={9}
         {
             try
             {
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Aislence"))
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Aislence") ?? Registry.CurrentUser.OpenSubKey(@"Software\AeroMicaGlass"))
                 {
                     if (k != null)
                     {
@@ -2806,12 +2800,32 @@ a={9}
                 y = r.Top + (isMax ? (int)Math.Round(8.0f * scale) : (int)Math.Round(11.0f * scale));
             }
 
+            // Avoid redundant SetWindowPos calls when position and dimensions have not changed
+            if (this.Left == x && this.Top == y && this.Width == formW && this.Height == formH && this.Visible)
+            {
+                return;
+            }
+
             if (this.Width != formW || this.Height != formH)
             {
                 this.Size = new Size(formW, formH);
             }
 
-            SetWindowPos(this.Handle, IntPtr.Zero /* HWND_TOP */, x, y, formW, formH, 0x0010 | 0x0040); // SWP_NOACTIVATE | SWP_SHOWWINDOW
+            // High-Performance Smooth Compositing Fix:
+            // Use SWP_NOZORDER (0x0004) so Windows user32/DWM does NOT re-index the desktop
+            // Z-order stack on every pixel of movement! Without SWP_NOZORDER, DWM invalidates
+            // background applications on every frame, causing background text to stutter and jitter!
+            uint flags = 0x0010 | 0x0004; // SWP_NOACTIVATE | SWP_NOZORDER
+            if (this.Width == formW && this.Height == formH)
+            {
+                flags |= 0x0001; // SWP_NOSIZE
+            }
+            if (!this.Visible)
+            {
+                flags |= 0x0040; // SWP_SHOWWINDOW
+            }
+
+            SetWindowPos(this.Handle, IntPtr.Zero, x, y, formW, formH, flags);
             if (!this.Visible) this.Show();
 
         }
@@ -2907,6 +2921,8 @@ a={9}
                         path.AddRectangle(rBox);
                     }
 
+                    try { this.Region = new Region(path); } catch { }
+
                     using (SolidBrush b = new SolidBrush(_sampledBg))
                     {
                         g.FillPath(b, path);
@@ -2915,6 +2931,7 @@ a={9}
             }
             else // Top-Left: 100% transparent
             {
+                if (this.Region != null) { try { this.Region = null; } catch { } }
                 g.Clear(Color.Fuchsia);
             }
 

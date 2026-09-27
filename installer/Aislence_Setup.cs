@@ -291,8 +291,20 @@ namespace AislenceSetup
                 {
                     if (k != null)
                     {
+                        using (RegistryKey oldK = Registry.CurrentUser.OpenSubKey(@"Software\AeroMicaGlass"))
+                        {
+                            if (oldK != null)
+                            {
+                                object ob = oldK.GetValue("MacButtonsEnabled");
+                                if (ob != null && k.GetValue("MacButtonsEnabled") == null) k.SetValue("MacButtonsEnabled", ob, RegistryValueKind.DWord);
+                                object op = oldK.GetValue("MacButtonsPosition");
+                                if (op != null && k.GetValue("MacButtonsPosition") == null) k.SetValue("MacButtonsPosition", op, RegistryValueKind.DWord);
+                                object oe = oldK.GetValue("MacEdgesEnabled");
+                                if (oe != null && k.GetValue("MacEdgesEnabled") == null) k.SetValue("MacEdgesEnabled", oe, RegistryValueKind.DWord);
+                            }
+                        }
                         if (k.GetValue("MacButtonsEnabled") == null) k.SetValue("MacButtonsEnabled", 1, RegistryValueKind.DWord);
-                        if (k.GetValue("MacButtonsPosition") == null) k.SetValue("MacButtonsPosition", 1, RegistryValueKind.DWord);
+                        if (k.GetValue("MacButtonsPosition") == null) k.SetValue("MacButtonsPosition", 0, RegistryValueKind.DWord);
                         if (k.GetValue("MacEdgesEnabled") == null) k.SetValue("MacEdgesEnabled", 1, RegistryValueKind.DWord);
                     }
                 }
