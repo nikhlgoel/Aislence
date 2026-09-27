@@ -1,0 +1,14 @@
+# Binaries and build artifacts
+bin/
+*.exe
+*.zip
+*.log
+*.tmp
+
+# Scratch exploration folder
+scratch/
+
+# OS metadata
+Thumbs.db
+Desktop.ini
+.DS_Store
